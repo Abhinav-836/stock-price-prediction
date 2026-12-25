@@ -139,7 +139,10 @@ def render_metrics(df, cur):
     avg_vol = df['Volume'].mean()
     c2.metric("📊 Volume", f"{latest['Volume'] / 1e6:.1f}M",
               f"{(latest['Volume'] / avg_vol - 1) * 100:+.1f}% vs avg" if avg_vol else None)
-    c3.metric("📈 Day Range", f"{cur}{latest['Low']:.2f} – {cur}{latest['High']:.2f}")
+    # The full range is too long for a fifth of the row and showed as "$342.…"
+    digits = 2 if latest['High'] < 100 else 0
+    c3.metric("📈 Day Range", f"{cur}{latest['Low']:.{digits}f}–{latest['High']:.{digits}f}",
+              help=f"Low {latest['Low']:.2f}, high {latest['High']:.2f}")
     c4.metric("📉 Volatility (ann.)", f"{df['Close'].pct_change().std() * np.sqrt(252) * 100:.1f}%")
     c5.metric("📊 Total Return", f"{(latest['Close'] / df['Close'].iloc[0] - 1) * 100:+.1f}%")
 
@@ -268,15 +271,17 @@ def render_predictions(a, params, cur):
     final = pred.iloc[-1]
     exp_ret = (final['Predicted_Close'] / last_price - 1) * 100
     band_pct = (final['Upper_Bound'] / final['Predicted_Close'] - 1) * 100
+    # Streamlit reads text between two "$" signs as a maths formula, so escape them.
+    md_cur = cur.replace('$', r'\$')
     with col2:
         st.markdown(f"""
 #### 📊 Forecast Summary
 | | |
 |---|---|
-| **Last close** | {cur}{last_price:.2f} |
-| **Forecast (day {len(pred)})** | {cur}{final['Predicted_Close']:.2f} |
+| **Last close** | {md_cur}{last_price:.2f} |
+| **Forecast (day {len(pred)})** | {md_cur}{final['Predicted_Close']:.2f} |
 | **Expected move** | {exp_ret:+.2f}% |
-| **95% band** | {cur}{final['Lower_Bound']:.2f} – {cur}{final['Upper_Bound']:.2f} |
+| **95% band** | {md_cur}{final['Lower_Bound']:.2f} – {md_cur}{final['Upper_Bound']:.2f} |
 """)
         m = results[model_name]['metrics']
         beats_baseline = a['baseline_rmse'] is not None and m['test_rmse'] < a['baseline_rmse']
